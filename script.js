@@ -27,10 +27,11 @@ const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は�
 const TIME_START = 1.4;     // 数字1方向あたりの秒数(1-1のとき)
 const TIME_DECAY = 0.93;    // 1ステージ進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
 const TIME_MIN = 0.4;       // 数字1方向あたりの秒数の下限
-const TIME_GIMMICK_OUT = 1.15; // 外枠だけに反転・ループが出るステージ(x-1)での秒数の倍率
-const TIME_GIMMICK_IN = 1.3;   // 内側にも反転・ジャンプが出るステージ(x-2)での秒数の倍率
+const TIME_GIMMICK_OUT = 1.15; // 外枠だけに反転・ループが出るステージ(2-1以降のx-1)での秒数の倍率
+const TIME_GIMMICK_IN = 1.3;   // 内側にも反転・ジャンプが出るステージ(2-2以降のx-2)での秒数の倍率
 const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
 let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
+let inner = false;          // 内側にも特殊マスを置くか
 let limitSec = 0;           // 現在の盤面の制限時間(秒)
 
 let obj = [];
@@ -120,10 +121,12 @@ function pickOne(list) {
 }
 
 // このステージに出す特殊マスの種類を決める
-//   x-1(外枠だけ)   1-1:吸収のみ  2-1:ループか反転  3-1以降:ループと反転
-//   x-2(内側にも置く) 1-2:吸収のみ  2-2:反転かジャンプ  3-2以降:すべて
+//   1面は吸収のみ     1-1:内側にも置く(数える量が少なくやさしい)  1-2:外枠だけ
+//   x-1(外枠だけ)   2-1:ループか反転  3-1以降:ループと反転
+//   x-2(内側にも置く) 2-2:反転かジャンプ  3-2以降:すべて
 function chooseGimmicks() {
   const face = clmax-3;
+  inner = face == 1 ? clsub <= 1 : clsub >= 2;
   const kinds = clsub <= 1 ? ['l', 'h'] : ['h', 'j'];
   if(face == 1) gims = [];
   else if(face == 2) gims = [pickOne(kinds)];
@@ -134,7 +137,6 @@ function chooseGimmicks() {
 function generate() {
   let random;
   const han = gims.includes('h'), jump = gims.includes('j'), loop = gims.includes('l');
-  const inner = clsub >= 2;          // 内側にも特殊マスを置くか
   const outer = han || loop;         // 外枠に吸収以外を置くか
   const wallMax = 2 + han + loop;    // 外枠の割合は 吸収2:反転1:ループ1
   wmap = [];
@@ -228,7 +230,7 @@ function calcLimit() {
   }
   const step = (clmax-4)*2 + (clsub-1); // 1-1を0とした通算ステージ番号
   let perDir = Math.max(TIME_MIN, TIME_START * TIME_DECAY**step);
-  if(gims.length > 0) perDir *= clsub >= 2 ? TIME_GIMMICK_IN : TIME_GIMMICK_OUT;
+  if(gims.length > 0) perDir *= inner ? TIME_GIMMICK_IN : TIME_GIMMICK_OUT;
   return Math.round(numbers*4*perDir + cells*TIME_CELL);
 }
 
