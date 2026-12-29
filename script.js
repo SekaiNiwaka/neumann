@@ -18,7 +18,9 @@ let ini = 1;
 
 // ===== 難易度の調整値 =====
 const HP_MAX = 50;          // HPの上限(開始時のHPと同じ)
-const DAMAGE_MAX = 25;      // 1ステージで減るHPの最大値
+const POINT_SAFE = 1;       // 正解1つの点数
+const POINT_MISS = 3;       // 未選択1つの減点
+const POINT_WRONG = 4;      // 不正解1つの減点
 const SCORE_BASE = 10;      // 正解マスがこの数を超える盤面は、この数の分に換算して増減する
 const PERFECT_BONUS = 5;    // パーフェクトのボーナス
 const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は作り直す
@@ -393,7 +395,7 @@ function result(){
     }
   }
   // 正解マスが多い盤面でも増減が大きくなりすぎないように換算する
-  const raw = sei*1 - mis*3 - hus*5;
+  const raw = sei*POINT_SAFE - mis*POINT_MISS - hus*POINT_WRONG;
   kon = Math.round(raw * SCORE_BASE / Math.max(SCORE_BASE, sei + mis)) - tb;
   if(sei >= 1 && mis == 0 && hus == 0){
     kon += PERFECT_BONUS;
@@ -401,16 +403,15 @@ function result(){
     p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
     p.style.color = '#00ff00';
   }
-  kon = Math.max(-DAMAGE_MAX, kon);
   let s = document.getElementById('scr');
   if(kon >= 0){
-    s.innerHTML = '<h3 style="color: red;">正解　　：　+1 × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-3 × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-5 × ' + hus + '</h3> <h3>今回　　：　' + kon + '</h3>';
+    s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + ' × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + ' × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + ' × ' + hus + '</h3> <h3>今回　　：　' + kon + '</h3>';
   }
   else{
-    s.innerHTML = '<h3 style="color: red;">正解　　：　+1 × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-3 × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-5 × ' + hus + '</h3> <h3>今回　　：　<span>' + kon + '</span></h3>';
+    s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + ' × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + ' × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + ' × ' + hus + '</h3> <h3>今回　　：　<span>' + kon + '</span></h3>';
   }
 
-  // 換算などで上の内訳の合計と変わったときは「合計 → 実際の増減」と表示する
+  // 換算で上の内訳の合計と変わったときは「合計 → 実際の増減」と表示する
   const plain = raw + (mis == 0 && hus == 0 && sei >= 1 ? PERFECT_BONUS : 0) - tb;
   if(plain != kon){
     s.lastElementChild.innerHTML = '今回　　：　' + plain + ' → ' + (kon >= 0 ? kon : '<span>' + kon + '</span>');
@@ -513,6 +514,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+// 結果が出るまでは、1マスあたりの配点を表示する
+function showPoints() {
+  const s = document.getElementById('scr');
+  s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + '</h3> <h3>今回　　：　---</h3>';
+  const p = document.getElementById('per');
+  p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
+  p.style.color = 'gray';
+}
+
 function setup() {
   if(!ini){
     let all = document.getElementById('all');
@@ -551,8 +561,6 @@ function setup() {
   tb = 0;
   //zik.innerText = '時間追加　：　0';
   //zik.style.color = 'gray';
-  let p = document.getElementById('per');
-  p.style.color = 'gray';
   tyu = 0;
   
   stage = clmax+1;
@@ -614,8 +622,7 @@ function setup() {
 
   let m = document.getElementById('men');
   m.innerHTML = '<h3 style="text-align: center;">' + (clmax-3) + " - " + clsub + '</men>';//ステージ
-  let s = document.getElementById('scr');
-  s.innerHTML = '<h3 style="color: red;">正解　　：　---</h3> <h3 style="color: yellow;">未選択　：　---</h3> <h3 style="color: royalblue;">不正解　：　---</h3> <h3>今回　　：　---</h3>';
+  showPoints();
   //let tim = document.getElementById('tim');
   //tim.addEventListener('click', plus);
   let sub = document.getElementById('submit');
@@ -735,6 +742,7 @@ function title(){
   const cant = document.getElementById('cant');
   game.style.display = 'block';
   title.style.display = 'flex';
+  showPoints();
   if(window.innerWidth <= 1.4*window.innerHeight)
   {
     cant.style.display = 'flex';
