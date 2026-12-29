@@ -7,7 +7,7 @@ let stage = 5;
 let men = 1;
 let tyu = 0;
 let over = 0;
-let sei = 0, mis = 0, hus = 0, kon = 0, total = 50, high = 1, high2 = 1;
+let sei = 0, mis = 0, hus = 0, kon = 0, total = 0, high = 1, high2 = 1;
 let tb = 0;
 let timerId;
 let clickok = true;
@@ -17,7 +17,8 @@ let unlimi = 0;
 let ini = 1;
 
 // ===== 難易度の調整値 =====
-const HP_MAX = 50;          // HPの上限(開始時のHPと同じ)
+const HP_START = 40;        // 開始時のHP
+const HP_MAX = 50;          // HPの上限
 const POINT_SAFE = 1;       // 正解1つの点数
 const POINT_MISS = 3;       // 未選択1つの減点
 const POINT_WRONG = 4;      // 不正解1つの減点
@@ -32,6 +33,7 @@ const TIME_GIMMICK_IN = 1.3;   // 内側にも反転・ジャンプが出るス�
 const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
 let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
 let inner = false;          // 内側にも特殊マスを置くか
+total = HP_START;
 let limitSec = 0;           // 現在の盤面の制限時間(秒)
 
 let obj = [];
@@ -702,7 +704,7 @@ async function gs(){
       high = parseInt(highScore);
       high2 = parseInt(highScore_sub);
       let all = document.getElementById('all');
-      all.innerHTML = '<h3>残りHP　：　50</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
+      all.innerHTML = '<h3>残りHP　：　' + HP_START + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
     }
     else{
       if(unlimi){
@@ -714,7 +716,7 @@ async function gs(){
         localStorage.setItem('highScore-sub', "1");
       }
       let all = document.getElementById('all');
-      all.innerHTML = '<h3>残りHP　：　50</h3> <h3>最高到達　：　1 - 1</h3>';
+      all.innerHTML = '<h3>残りHP　：　' + HP_START + '</h3> <h3>最高到達　：　1 - 1</h3>';
     }
     const game = document.getElementById('game');
     const title = document.getElementById('title');
