@@ -16,6 +16,19 @@ let remainMSec, remainSec = 50;
 let unlimi = 0;
 let ini = 1;
 
+// ===== 難易度の調整値 =====
+const HP_MAX = 50;          // HPの上限(開始時のHPと同じ)
+const DAMAGE_MAX = 25;      // 1ステージで減るHPの最大値
+const SCORE_BASE = 10;      // 正解マスがこの数を超える盤面は、この数の分に換算して増減する
+const PERFECT_BONUS = 5;    // パーフェクトのボーナス
+const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は作り直す
+const TIME_START = 1.4;     // 数字1方向あたりの秒数(1-1のとき)
+const TIME_DECAY = 0.93;    // 1ステージ進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
+const TIME_MIN = 0.4;       // 数字1方向あたりの秒数の下限
+const TIME_GIMMICK = 1.3;   // 特殊マスが出るステージ(x-2)での秒数の倍率
+const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
+let limitSec = 0;           // 現在の盤面の制限時間(秒)
+
 let obj = [];
 for(i=0; i<stage+2; i++){
   obj[i] = [];
@@ -97,237 +110,166 @@ function checkVersion() {
   return false;
 }
 
-async function create() {
-  //if(total <= 5) document.querySelector('header').id = 'limit';
-  let target = document.getElementById('waku');
-  let element, wall, random;
-  for(i=0; i<stage; i++){
-    wall = document.createElement('div');
-    wall.style.height = 100/(stage+2) + '%';
-    wall.style.width = 100/(stage+2) + '%';
-    
-    target.appendChild(wall);
-    if(clsub >= 2){
-      random = Math.floor(Math.random() * 4);
-      switch(random){
-        default:
-          wall.classList.add('kyu');
-          num[0][i+1] = 'k';
-          break;
-        case 0:
-          wall.classList.add('han');
-          num[0][i+1] = 'h';
-          break;
-        case 1:
-          wall.classList.add('loop');
-          num[0][i+1] = 'l';
-          break;
-      }
+// 盤面の中身(num)を決める
+function generate() {
+  let random;
+  wmap = [];
+  for(i=0; i<stage+2; i++){
+    num[i] = [];
+    exp[i] = [];
+    for(j=0; j<stage+2; j++){
+      num[i][j] = 0;
+      exp[i][j] = 0;
     }
-    else{
-      wall.classList.add('kyu');
-      num[0][i+1] = 'k';
-    }
-    obj[0][i+1] = wall;
-    wmap.push(random);
-    await delay(25);
   }
-  element = document.createElement('div');
-  target.appendChild(element);
-  element.classList.add('break');
-  
+
+  // 上の壁
+  for(i=0; i<stage; i++){
+    random = clsub >= 2 ? Math.floor(Math.random() * 4) : 2;
+    num[0][i+1] = 'k';
+    if(clsub >= 2){
+      if(random == 0) num[0][i+1] = 'h';
+      else if(random == 1) num[0][i+1] = 'l';
+    }
+    wmap.push(random);
+  }
 
   for(i=0; i<stage; i++){
-    wall = document.createElement('div');
-    wall.style.height = 100/(stage+2) + '%';
-    wall.style.width = 100/(stage+2) + '%';
-    target.appendChild(wall);
+    // 左の壁
+    random = clsub >= 2 ? Math.floor(Math.random() * 4) : 2;
+    num[i+1][0] = 'k';
     if(clsub >= 2){
-      random = Math.floor(Math.random() * 4);
-      switch(random){
-        default:
-          wall.classList.add('kyu');
-          num[i+1][0] = 'k';
-          break;
-        case 0:
-          wall.classList.add('han');
-          num[i+1][0] = 'h';
-          break;
-        case 1:
-          wall.classList.add('loop');
-          num[i+1][0] = 'l';
-          break;
-      }
+      if(random == 0) num[i+1][0] = 'h';
+      else if(random == 1) num[i+1][0] = 'l';
     }
-    else{
-      wall.classList.add('kyu');
-      num[i+1][0] = 'k';
-    }
-    obj[i+1][0] = wall;
     wmap.push(random);
+
+    // 内側のマス
     for(j=0; j<stage; j++){
-      //今日ここから06/22
       random = Math.floor(Math.random() * 10);
-      if(clsub <= 1) random = 1;
-      if(random <= 7){
-        element = document.createElement('button');
-        element.style.height = 100/(stage+2) + '%';
-        element.style.width = 100/(stage+2) + '%';
-        element.style.fontSize = (100/(stage+2))/5 * 2.5 + 'svh';
-        target.appendChild(element);
-        random = Math.floor(Math.random() *  5);
-        if(random >= 3){
-          random = 9;
+      if(clsub <= 1 || random <= 7){
+        if(Math.floor(Math.random() * 5) >= 3){
+          num[i+1][j+1] = 0;
         }
         else{
-          random = Math.floor(Math.random() * (Math.floor(stage/2)));
+          random = Math.floor(Math.random() * Math.floor(stage/2));
+          num[i+1][j+1] = random <= 8 ? Math.min(9, random + 2) : 0;
         }
-        
-        switch(random){
-          case 0:
-            element.textContent = 2;
-            element.classList.add('two');
-            num[i+1][j+1] = 2;
-            break;
-          case 1:
-            element.textContent = 3;
-            element.classList.add('three');
-            num[i+1][j+1] = 3;
-            break;
-          case 2:
-            element.textContent = 4;
-            element.classList.add('four');
-            num[i+1][j+1] = 4;
-            break;
-          case 3:
-            element.textContent = 5;
-            element.classList.add('five');
-            num[i+1][j+1] = 5;
-            break;
-          case 4:
-            element.textContent = 6;
-            element.classList.add('six');
-            num[i+1][j+1] = 6;
-            break;
-          case 5:
-            element.textContent = 7;
-            element.classList.add('seven');
-            num[i+1][j+1] = 7;
-            break;
-          case 6:
-            element.textContent = 8;
-            element.classList.add('eight');
-            num[i+1][j+1] = 8;
-            break;
-          case 7:
-          case 8:
-            element.textContent = 9;
-            element.classList.add('nine');
-            num[i+1][j+1] = 9;
-            break;
-          default:
-            element.textContent = '';
-            element.classList.add('zero');
-            num[i+1][j+1] = 0;
-
-        }
-        obj[i+1][j+1] = element;
       }
       else{
         random = Math.floor(Math.random() * 5);
-        wall = document.createElement('div');
-        wall.style.height = 100/(stage+2) + '%';
-        wall.style.width = 100/(stage+2) + '%';
-        target.appendChild(wall);
-        switch(random){
-          case 1:
-          case 2:
-            wall.classList.add('han');
-            num[i+1][j+1] = 'h';
-            break;
-          case 3:
-          case 4:
-            wall.classList.add('jump');
-            num[i+1][j+1] = 'j';
-            break;
-          default:
-          wall.classList.add('kyu');
-          num[i+1][j+1] = 'k';
-          break;
-        }
+        if(random == 1 || random == 2) num[i+1][j+1] = 'h';
+        else if(random == 3 || random == 4) num[i+1][j+1] = 'j';
+        else num[i+1][j+1] = 'k';
       }
-      await delay(25);
     }
-    wall = document.createElement('div');
-    wall.style.height = 100/(stage+2) + '%';
-    wall.style.width = 100/(stage+2) + '%';
-    target.appendChild(wall);
+
+    // 右の壁(左がループなら右もループ)
+    random = clsub >= 2 ? Math.floor(Math.random() * 3) : 2;
+    num[i+1][stage+1] = 'k';
     if(clsub >= 2){
-      random = Math.floor(Math.random() * 3);
-      if(wmap[i+stage] == 1){
-        wall.classList.add('loop');
-        num[i+1][stage+1] = 'l';
+      if(wmap[i+stage] == 1) num[i+1][stage+1] = 'l';
+      else if(random == 0) num[i+1][stage+1] = 'h';
+    }
+  }
+
+  // 下の壁(上がループなら下もループ)
+  for(i=0; i<stage; i++){
+    random = clsub >= 2 ? Math.floor(Math.random() * 3) : 2;
+    num[stage+1][i+1] = 'k';
+    if(clsub >= 2){
+      if(wmap[i] == 1) num[stage+1][i+1] = 'l';
+      else if(random == 0) num[stage+1][i+1] = 'h';
+    }
+  }
+}
+
+// 正解マス(爆発しないマス)の数
+function countSafe() {
+  let cnt = 0;
+  for(let y=1; y<=stage; y++){
+    for(let x=1; x<=stage; x++){
+      if(Number.isInteger(num[y][x]) && exp[y][x] == 0) cnt++;
+    }
+  }
+  return cnt;
+}
+
+// 数字の量とステージの進み具合から制限時間(秒)を決める
+function calcLimit() {
+  let cells = 0, numbers = 0;
+  for(let y=1; y<=stage; y++){
+    for(let x=1; x<=stage; x++){
+      if(Number.isInteger(num[y][x])){
+        cells++;
+        if(num[y][x] > 0) numbers++;
       }
-      else{
-        switch(random){
-          default:
-            wall.classList.add('kyu');
-            num[i+1][stage+1] = 'k';
-            break;
-          case 0:
-            wall.classList.add('han');
-            num[i+1][stage+1] = 'h';
-            break;
-        }
-      }
+    }
+  }
+  const step = (clmax-4)*2 + (clsub-1); // 1-1を0とした通算ステージ番号
+  let perDir = Math.max(TIME_MIN, TIME_START * TIME_DECAY**step);
+  if(clsub >= 2) perDir *= TIME_GIMMICK;
+  return Math.round(numbers*4*perDir + cells*TIME_CELL);
+}
+
+// 盤面を決め、正解マスが少なすぎるときは作り直す
+function prepare() {
+  do{
+    generate();
+    judge();
+  } while(countSafe() < SAFE_MIN);
+  limitSec = calcLimit();
+}
+
+// 決まった盤面を画面に並べる
+async function create() {
+  const target = document.getElementById('waku');
+  const kinds = {k: 'kyu', h: 'han', l: 'loop', j: 'jump'};
+  const names = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+  const put = (y, x) => {
+    const v = num[y][x];
+    const isCell = Number.isInteger(v);
+    const element = document.createElement(isCell ? 'button' : 'div');
+    element.style.height = 100/(stage+2) + '%';
+    element.style.width = 100/(stage+2) + '%';
+    if(isCell){
+      element.style.fontSize = (100/(stage+2))/5 * 2.5 + 'svh';
+      element.textContent = v > 0 ? v : '';
+      element.classList.add(names[v]);
     }
     else{
-      wall.classList.add('kyu');
-      num[i+1][stage+1] = 'k';
+      element.classList.add(kinds[v]);
     }
-    obj[i+1][stage+1] = wall;
-
-    element = document.createElement('div');
+    target.appendChild(element);
+    obj[y][x] = element;
+  };
+  const putBreak = () => {
+    const element = document.createElement('div');
     target.appendChild(element);
     element.classList.add('break');
-  }
+  };
 
-  for(i=0; i<stage; i++){
-    wall = document.createElement('div');
-    wall.style.height = 100/(stage+2) + '%';
-    wall.style.width = 100/(stage+2) + '%';
-    target.appendChild(wall);
-    if(clsub >= 2){
-      random = Math.floor(Math.random() * 3);
-      if(wmap[i] == 1){
-        wall.classList.add('loop');
-        num[stage+1][i+1] = 'l';
-      }
-      else{
-        switch(random){
-          default:
-            wall.classList.add('kyu');
-            num[stage+1][i+1] = 'k';
-            break;
-          case 0:
-            wall.classList.add('han');
-            num[stage+1][i+1] = 'h';
-            break;
-        }
-      }
-    }
-    else{
-      wall.classList.add('kyu');
-      num[stage+1][i+1] = 'k';
-    }
-    obj[stage+1][i+1] = wall;
+  for(let x=1; x<=stage; x++){
+    put(0, x);
     await delay(25);
   }
-  
+  putBreak();
+  for(let y=1; y<=stage; y++){
+    put(y, 0);
+    for(let x=1; x<=stage; x++){
+      put(y, x);
+      await delay(25);
+    }
+    put(y, stage+1);
+    putBreak();
+  }
+  for(let x=1; x<=stage; x++){
+    put(stage+1, x);
+    await delay(25);
+  }
+
   label();
-  console.log(num);
-  console.log(obj);
-  judge();
 }
 
 function remove() {
@@ -351,10 +293,9 @@ function label() {
   })
   clickok = true;
   if(!unlimi){
-    const totalTime = stage**2 * 2000;
-    //const totalTime = total*1000;
+    const totalTime = limitSec * 1000;
     const oldTime = Date.now();
-    document.querySelector('header').innerHTML = stage**2 * 2;
+    document.querySelector('header').innerHTML = limitSec;
     timerId = setInterval(() => {
       const currentTime = Date.now();
       const diff = currentTime - oldTime;
@@ -404,7 +345,6 @@ function judge(){
       explore(i, j, 1, 0);
     }
   }
-  console.log(exp);
 }
 
 function result(){
@@ -433,13 +373,16 @@ function result(){
       }
     }
   }
-  kon = sei*1 - mis*3 - hus*5 - tb;
+  // 正解マスが多い盤面でも増減が大きくなりすぎないように換算する
+  const raw = sei*1 - mis*3 - hus*5;
+  kon = Math.round(raw * SCORE_BASE / Math.max(SCORE_BASE, sei + mis)) - tb;
   if(sei >= 1 && mis == 0 && hus == 0){
-    kon += 5;
+    kon += PERFECT_BONUS;
     let p = document.getElementById('per');
-    p.innerText = 'パーフェクト　：　+5';
+    p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
     p.style.color = '#00ff00';
   }
+  kon = Math.max(-DAMAGE_MAX, kon);
   let s = document.getElementById('scr');
   if(kon >= 0){
     s.innerHTML = '<h3 style="color: red;">正解　　：　+1 × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-3 × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-5 × ' + hus + '</h3> <h3>今回　　：　' + kon + '</h3>';
@@ -448,8 +391,14 @@ function result(){
     s.innerHTML = '<h3 style="color: red;">正解　　：　+1 × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-3 × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-5 × ' + hus + '</h3> <h3>今回　　：　<span>' + kon + '</span></h3>';
   }
 
+  // 換算などで上の内訳の合計と変わったときは「合計 → 実際の増減」と表示する
+  const plain = raw + (mis == 0 && hus == 0 && sei >= 1 ? PERFECT_BONUS : 0) - tb;
+  if(plain != kon){
+    s.lastElementChild.innerHTML = '今回　　：　' + plain + ' → ' + (kon >= 0 ? kon : '<span>' + kon + '</span>');
+  }
+
   let all = document.getElementById('all');
-  total += kon;
+  total = Math.min(HP_MAX, total + kon);
 
   all.innerHTML = '<h3>残りHP　：　' + total + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
 
@@ -562,7 +511,7 @@ function setup() {
       clnum = 0;
     }
     
-    if(high < (clmax - 3) || high2 < clsub){
+    if(high < (clmax - 3) || (high == (clmax - 3) && high2 < clsub)){
       if(unlimi){
         localStorage.setItem('highScore-s', String(clmax-3));
         localStorage.setItem('highScore-s-sub', String(clsub));
@@ -639,24 +588,11 @@ function setup() {
       obj[i][j] = '';
     }
   }
-  for(i=0; i<stage+2; i++){
-    num[i] = [];
-    for(j=0; j<stage+2; j++){
-      num[i][j] = 0;
-    }
-  }
-  for(i=0; i<stage+2; i++){
-    exp[i] = [];
-    for(j=0; j<stage+2; j++){
-      exp[i][j] = 0;
-    }
-  }
+  prepare();
   document.querySelector('header').id = 'none';
   if(unlimi) document.querySelector('header').innerHTML = "∞";
-  else document.querySelector('header').innerHTML = stage**2 * 2;
-  
+  else document.querySelector('header').innerHTML = limitSec;
 
-  console.log(num);
   let m = document.getElementById('men');
   m.innerHTML = '<h3 style="text-align: center;">' + (clmax-3) + " - " + clsub + '</men>';//ステージ
   let s = document.getElementById('scr');
@@ -800,9 +736,3 @@ function title(){
   un.addEventListener('click', gsu);
   un.addEventListener('click', gs);
 }
-
-
-
-
-
-
