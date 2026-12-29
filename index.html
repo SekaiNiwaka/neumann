@@ -215,7 +215,82 @@
             </footer>
         </div>
 
-        <script type="text/javascript" src="script.js"></script>
+        <script>
+        // 古いキャッシュがあっても、必ず最新版で始めるための読み込み処理。
+        // 開くたびにサーバーへ確認するので、ファイルを更新するときに番号などを書き換える必要はない。
+        // 確認できないとき(オフライン、ファイルを直接開いたとき)は、手元のファイルでそのまま始める。
+        (async () => {
+            const shown = [document.head.innerHTML, document.body.innerHTML];
+            const cant = document.getElementById('cant');
+            cant.style.display = 'none'; // 確認中に「画面を横に」を出さない(始まるときに script.js が決め直す)
+            const parsed = document.readyState != 'loading' ? Promise.resolve()
+                : new Promise(done => document.addEventListener('DOMContentLoaded', done));
+
+            // サーバーの最新版を確認して取る(変わっていなければ中身は送られてこない)
+            const latest = async (file) => {
+                if(!location.protocol.startsWith('http')) return null;
+                // 回線が悪くて確認が終わらないときのために、先に手元の控えを読んでおく(通信はしない)
+                const kept = await fetch(file, {cache: 'only-if-cached', mode: 'same-origin'})
+                    .then(res => res.ok ? res.text() : null).catch(() => null);
+                const stop = new AbortController();
+                const timer = setTimeout(() => stop.abort(), 5000);
+                try{
+                    const res = await fetch(file, {cache: 'no-cache', signal: stop.signal});
+                    return res.ok ? await res.text() : kept;
+                }
+                catch(e){
+                    return kept;
+                }
+                finally{
+                    clearTimeout(timer);
+                }
+            };
+            const [page, css, js] = await Promise.all([latest(location.pathname + location.search), latest('styles.css'), latest('script.js')]);
+
+            // このページ自体が古ければ開き直す。ゲームが始まる前にしか行わず、同じ内容では1回、間隔は1分以上あける
+            if(page){
+                const now = new DOMParser().parseFromString(page, 'text/html');
+                if(now.head.innerHTML != shown[0] || !now.body.innerHTML.startsWith(shown[1])){
+                    try{
+                        const last = JSON.parse(sessionStorage.getItem('refreshed') || '[0, ""]');
+                        if(last[1] != page && Date.now() - last[0] > 60000){
+                            sessionStorage.setItem('refreshed', JSON.stringify([Date.now(), page]));
+                            location.reload();
+                            return;
+                        }
+                    }
+                    catch(e){} // 記録できない環境では、繰り返しを避けるため開き直さない
+                }
+            }
+
+            if(css){
+                const style = document.createElement('style');
+                style.textContent = css;
+                document.head.appendChild(style);
+                document.querySelector('link[href="styles.css"]').remove();
+            }
+
+            await parsed;
+            // script.js は DOMContentLoaded を合図に始まるので、読み込んだあとに合図を送り直す
+            const start = () => document.dispatchEvent(new Event('DOMContentLoaded'));
+            const script = document.createElement('script');
+            if(js){
+                script.textContent = js + '\n//# sourceURL=script.js';
+                document.body.appendChild(script);
+                start();
+            }
+            else{
+                script.onload = start;
+                script.src = 'script.js';
+                document.body.appendChild(script);
+            }
+
+            // 画像と説明書は、使われる前に手元のキャッシュを最新にしておく
+            if(js) for(const file of ['maru.png', 'batu.png', 'ノイマン・ゼロ操作説明書.pdf']){
+                fetch(file, {cache: 'no-cache'}).then(res => res.blob()).catch(() => {});
+            }
+        })();
+        </script>
 
     </body>
 </html>
