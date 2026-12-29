@@ -25,12 +25,10 @@ const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は�
 const TIME_START = 1.4;     // 数字1方向あたりの秒数(1-1のとき)
 const TIME_DECAY = 0.93;    // 1ステージ進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
 const TIME_MIN = 0.4;       // 数字1方向あたりの秒数の下限
-const TIME_GIMMICK = 1.3;   // 反転・ジャンプ・ループが出るステージでの秒数の倍率
+const TIME_GIMMICK_OUT = 1.15; // 外枠だけに反転・ループが出るステージ(x-1)での秒数の倍率
+const TIME_GIMMICK_IN = 1.3;   // 内側にも反転・ジャンプが出るステージ(x-2)での秒数の倍率
 const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
-const GIMMICK_ALWAYS = 4;   // この面からはx-1にも特殊マスを1種類出す
-const GIMMICKS = ['h', 'j', 'l']; // 反転・ジャンプ・ループ
-let gims = [];              // 現在のステージに出る特殊マスの種類
-let learned = [];           // 1-2と2-2で出た種類(2-2は1-2の種類に1つ加える)
+let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
 let limitSec = 0;           // 現在の盤面の制限時間(秒)
 
 let obj = [];
@@ -114,41 +112,29 @@ function checkVersion() {
   return false;
 }
 
-// まだ選ばれていない特殊マスから1種類をランダムに選ぶ
-function pickGimmick(used) {
-  const rest = GIMMICKS.filter(g => !used.includes(g));
-  return rest[Math.floor(Math.random() * rest.length)];
+// 配列から1つをランダムに選ぶ
+function pickOne(list) {
+  return list[Math.floor(Math.random() * list.length)];
 }
 
 // このステージに出す特殊マスの種類を決める
+//   x-1(外枠だけ)   1-1:吸収のみ  2-1:ループか反転  3-1以降:ループと反転
+//   x-2(内側にも置く) 1-2:吸収のみ  2-2:反転かジャンプ  3-2以降:すべて
 function chooseGimmicks() {
   const face = clmax-3;
-  if(clsub <= 1){
-    gims = face >= GIMMICK_ALWAYS ? [pickGimmick([])] : [];
-  }
-  else if(face == 1){
-    learned = [pickGimmick([])];
-    gims = learned;
-  }
-  else if(face == 2){
-    learned = [...learned, pickGimmick(learned)];
-    gims = learned;
-  }
-  else{
-    gims = GIMMICKS;
-  }
-}
-
-// 選んだ種類がすべて盤面に出ているか
-function hasAllGimmicks() {
-  return gims.every(g => num.some(row => row.includes(g)));
+  const kinds = clsub <= 1 ? ['l', 'h'] : ['h', 'j'];
+  if(face == 1) gims = [];
+  else if(face == 2) gims = [pickOne(kinds)];
+  else gims = clsub <= 1 ? kinds : ['h', 'j', 'l'];
 }
 
 // 盤面の中身(num)を決める
 function generate() {
   let random;
-  const gimmick = gims.length > 0;
   const han = gims.includes('h'), jump = gims.includes('j'), loop = gims.includes('l');
+  const inner = clsub >= 2;          // 内側にも特殊マスを置くか
+  const outer = han || loop;         // 外枠に吸収以外を置くか
+  const wallMax = 2 + han + loop;    // 外枠の割合は 吸収2:反転1:ループ1
   wmap = [];
   num.length = 0;
   exp.length = 0;
@@ -163,35 +149,30 @@ function generate() {
 
   // 上の壁
   for(i=0; i<stage; i++){
-    random = gimmick ? Math.floor(Math.random() * 4) : 2;
+    random = outer ? Math.floor(Math.random() * wallMax) : -1;
     num[0][i+1] = 'k';
-    if(gimmick){
-      if(random == 0 && han) num[0][i+1] = 'h';
-      else if(random == 1 && loop) num[0][i+1] = 'l';
-    }
-    wmap.push(random);
+    if(random == 0 && han) num[0][i+1] = 'h';
+    else if(random == (han ? 1 : 0) && loop) num[0][i+1] = 'l';
+    wmap.push(num[0][i+1] == 'l' ? 1 : 0);
   }
 
   for(i=0; i<stage; i++){
     // 左の壁
-    random = gimmick ? Math.floor(Math.random() * 4) : 2;
+    random = outer ? Math.floor(Math.random() * wallMax) : -1;
     num[i+1][0] = 'k';
-    if(gimmick){
-      if(random == 0 && han) num[i+1][0] = 'h';
-      else if(random == 1 && loop) num[i+1][0] = 'l';
-    }
-    wmap.push(random);
+    if(random == 0 && han) num[i+1][0] = 'h';
+    else if(random == (han ? 1 : 0) && loop) num[i+1][0] = 'l';
+    wmap.push(num[i+1][0] == 'l' ? 1 : 0);
 
     // 内側のマス
     for(j=0; j<stage; j++){
       let special = '';
-      if(gimmick && Math.floor(Math.random() * 10) > 7){
-        random = Math.floor(Math.random() * 5);
+      if(inner && Math.floor(Math.random() * 10) > 7){
+        // 内側の割合は 吸収1:反転2:ジャンプ2
+        random = Math.floor(Math.random() * (1 + han*2 + jump*2));
         if(random == 0) special = 'k';
-        else if(han && jump) special = random <= 2 ? 'h' : 'j';
-        else if(han) special = 'h';
-        else if(jump) special = 'j';
-        // ループだけのときは普通のマスにする(ループは外枠にしか置けないため)
+        else if(han && random <= 2) special = 'h';
+        else special = 'j';
       }
       if(special){
         num[i+1][j+1] = special;
@@ -206,22 +187,18 @@ function generate() {
     }
 
     // 右の壁(左がループなら右もループ)
-    random = gimmick ? Math.floor(Math.random() * 3) : 2;
+    random = outer ? Math.floor(Math.random() * 3) : -1;
     num[i+1][stage+1] = 'k';
-    if(gimmick){
-      if(wmap[i+stage] == 1 && loop) num[i+1][stage+1] = 'l';
-      else if(random == 0 && han) num[i+1][stage+1] = 'h';
-    }
+    if(wmap[i+stage] == 1) num[i+1][stage+1] = 'l';
+    else if(random == 0 && han) num[i+1][stage+1] = 'h';
   }
 
   // 下の壁(上がループなら下もループ)
   for(i=0; i<stage; i++){
-    random = gimmick ? Math.floor(Math.random() * 3) : 2;
+    random = outer ? Math.floor(Math.random() * 3) : -1;
     num[stage+1][i+1] = 'k';
-    if(gimmick){
-      if(wmap[i] == 1 && loop) num[stage+1][i+1] = 'l';
-      else if(random == 0 && han) num[stage+1][i+1] = 'h';
-    }
+    if(wmap[i] == 1) num[stage+1][i+1] = 'l';
+    else if(random == 0 && han) num[stage+1][i+1] = 'h';
   }
 }
 
@@ -249,17 +226,17 @@ function calcLimit() {
   }
   const step = (clmax-4)*2 + (clsub-1); // 1-1を0とした通算ステージ番号
   let perDir = Math.max(TIME_MIN, TIME_START * TIME_DECAY**step);
-  if(gims.length > 0) perDir *= TIME_GIMMICK;
+  if(gims.length > 0) perDir *= clsub >= 2 ? TIME_GIMMICK_IN : TIME_GIMMICK_OUT;
   return Math.round(numbers*4*perDir + cells*TIME_CELL);
 }
 
-// 盤面を決め、正解マスが少なすぎるときや、選んだ特殊マスが出ていないときは作り直す
+// 盤面を決め、正解マスが少なすぎるときは作り直す(特殊マスは割合どおりのランダムで、出ない種類があってもよい)
 function prepare() {
   chooseGimmicks();
   do{
     generate();
     judge();
-  } while(countSafe() < SAFE_MIN || !hasAllGimmicks());
+  } while(countSafe() < SAFE_MIN);
   limitSec = calcLimit();
 }
 
