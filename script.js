@@ -1,4 +1,4 @@
-const CURRENT_VERSION = "2.0.2";
+const CURRENT_VERSION = "3.0.0";
 const elem = document.documentElement;
 
 let wmap = [];
@@ -34,6 +34,9 @@ const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
 let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
 let inner = false;          // 内側にも特殊マスを置くか
 total = HP_START;
+const STAGE_WIDE = 34;       // 盤面の1辺がこれ(30面)を超えたら、表示時間と選択枠の太さを30面と同じ割合に抑える
+let typed = '';             // タイトル画面で入力中の面(例 12-2)
+let record = true;          // 最高到達を記録するか(面を指定して始めたときは記録しない)
 let limitSec = 0;           // 現在の盤面の制限時間(秒)
 
 let obj = [];
@@ -187,8 +190,9 @@ function generate() {
         num[i+1][j+1] = 0;
       }
       else{
-        random = Math.floor(Math.random() * Math.floor(stage/2));
-        num[i+1][j+1] = random <= 8 ? Math.min(9, random + 2) : 0;
+        // 数字は2から「盤面の半分+1」まで(最大9)を同じ確率で選ぶ
+        random = Math.floor(Math.random() * Math.min(8, Math.floor(stage/2)));
+        num[i+1][j+1] = random + 2;
       }
     }
 
@@ -275,23 +279,33 @@ async function create() {
     element.classList.add('break');
   };
 
+  // 1マスずつ間をあけて並べる。広い盤面では、全体の時間が30面と同じくらいになるようにまとめて並べる
+  const began = Date.now();
+  const cells = stage*(stage+2);
+  const wideTime = STAGE_WIDE*(STAGE_WIDE+2)*25;
+  let placed = 0;
+  const pace = async () => {
+    placed++;
+    if(stage <= STAGE_WIDE || placed/cells > (Date.now()-began)/wideTime) await delay(25);
+  };
+
   for(let x=1; x<=stage; x++){
     put(0, x);
-    await delay(25);
+    await pace();
   }
   putBreak();
   for(let y=1; y<=stage; y++){
     put(y, 0);
     for(let x=1; x<=stage; x++){
       put(y, x);
-      await delay(25);
+      await pace();
     }
     put(y, stage+1);
     putBreak();
   }
   for(let x=1; x<=stage; x++){
     put(stage+1, x);
-    await delay(25);
+    await pace();
   }
 
   label();
@@ -308,6 +322,7 @@ function label() {
     const set = () => {
       if(clickok && !one.classList.contains('ss')){
         one.classList.add('checked');
+        if(stage > STAGE_WIDE) one.style.borderWidth = 0.5*(STAGE_WIDE+2)/(stage+2) + 'svh';
       }
     };
     one.addEventListener('keydown', (event) => {
@@ -544,7 +559,7 @@ function setup() {
       clnum = 0;
     }
     
-    if(high < (clmax - 3) || (high == (clmax - 3) && high2 < clsub)){
+    if(record && (high < (clmax - 3) || (high == (clmax - 3) && high2 < clsub))){
       if(unlimi){
         localStorage.setItem('highScore-s', String(clmax-3));
         localStorage.setItem('highScore-s-sub', String(clsub));
@@ -686,9 +701,49 @@ function gsu(){
   unlimi = 1;
 }
 
+// 「12-2」のような入力を面として読む。存在しない面や途中までの入力は null
+function readStart() {
+  const m = /^(\d+)-([12])$/.exec(typed);
+  if(!m) return null;
+  const face = Number(m[1]);
+  return face >= 1 ? [face, Number(m[2])] : null;
+}
+
+// タイトル画面でのキー入力から、始める面を決める
+function typeStart(event) {
+  if(!clickok || document.getElementById('title').classList.contains('fade-out')) return;
+  if(event.ctrlKey || event.altKey || event.metaKey) return;
+  const key = event.key.normalize('NFKC').replace(/[ー−]/, '-');
+  if(key == 'Backspace') typed = typed.slice(0, -1);
+  else if(key == 'Escape') typed = '';
+  else if(/^[0-9-]$/.test(key)){
+    if(/^\d+(-\d?)?$/.test(typed + key)) typed += key;
+    else if(key != '-') typed = key; // 続きとして読めない数字は、新しい入力の始まりとみなす
+  }
+  else return;
+
+  let hint = document.getElementById('hint');
+  if(!hint){
+    hint = document.createElement('div');
+    hint.id = 'hint';
+    hint.style.cssText = 'position: absolute; bottom: 8svh; font-size: 2.5svh; color: #A0A0A0;';
+    document.getElementById('title').appendChild(hint);
+  }
+  const start = readStart();
+  if(start) hint.textContent = start[0] + '-' + start[1] + 'から開始';
+  else if(/-\d$/.test(typed)) hint.textContent = typed + 'はありません';
+  else hint.textContent = typed;
+}
+
 async function gs(){
   if(clickok){
     clickok = false;
+    const start = readStart();
+    if(start){
+      clmax = start[0] + 3;
+      clsub = start[1];
+      record = false;
+    }
     let highScore;
     let highScore_sub;
     if(unlimi){
@@ -759,6 +814,7 @@ function title(){
   game.style.display = 'block';
   */
 
+  document.addEventListener('keydown', typeStart);
   const st = document.getElementById('st');
   st.addEventListener('click', gs);
   const de = document.getElementById('de');
