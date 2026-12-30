@@ -24,6 +24,7 @@ const POINT_MISS = 3;       // 未選択1つの減点
 const POINT_WRONG = 4;      // 不正解1つの減点
 const SCORE_BASE = 10;      // 正解マスがこの数を超える盤面は、この数の分に換算して増減する
 const PERFECT_BONUS = 5;    // パーフェクトのボーナス
+const CLEAR_RATE = 0.5;     // 正解マスのうち、この割合以上(切り上げ)を選べたら次のステージへ進める
 const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は作り直す
 const TIME_START = 1.4;     // 数字1方向あたりの秒数(1-1のとき)
 const TIME_DECAY = 0.93;    // 1ステージ進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
@@ -37,6 +38,7 @@ total = HP_START;
 const STAGE_WIDE = 34;       // 盤面の1辺がこれ(30面)を超えたら、表示時間と選択枠の太さを30面と同じ割合に抑える
 let typed = '';             // タイトル画面で入力中の面(例 12-2)
 let record = true;          // 最高到達を記録するか(面を指定して始めたときは記録しない)
+let retry = false;          // 正解が足りず、同じステージをもう一度遊ぶか
 let limitSec = 0;           // 現在の盤面の制限時間(秒)
 
 let obj = [];
@@ -430,14 +432,16 @@ function result(){
     s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + ' × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + ' × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + ' × ' + hus + '</h3> <h3>今回　　：　<span>' + kon + '</span></h3>';
   }
 
-  // 換算で上の内訳の合計と変わったときは「合計 → 実際の増減」と表示する
+  // 換算で上の内訳の合計と変わったときだけ、(上限)か(下限)を付ける
   const plain = raw + (mis == 0 && hus == 0 && sei >= 1 ? PERFECT_BONUS : 0) - tb;
   if(plain != kon){
-    s.lastElementChild.innerHTML = '今回　　：　' + plain + ' → ' + (kon >= 0 ? kon : '<span>' + kon + '</span>');
+    const shown = kon + (plain > 0 ? '（上限）' : '（下限）');
+    s.lastElementChild.innerHTML = '今回　　：　' + (plain > 0 ? shown : '<span>' + shown + '</span>');
   }
 
   let all = document.getElementById('all');
   total = Math.min(HP_MAX, total + kon);
+  retry = sei < Math.ceil((sei + mis) * CLEAR_RATE);
 
   all.innerHTML = '<h3>残りHP　：　' + total + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
 
@@ -452,7 +456,7 @@ function result(){
   }
   else{    
     let sub = document.getElementById('submit');
-    sub.innerHTML = '次のステージへ';
+    sub.innerHTML = retry ? 'もう一度挑戦' : '次のステージへ';
   }
 }
 
@@ -546,7 +550,7 @@ function setup() {
   if(!ini){
     let all = document.getElementById('all');
     
-    if(stage == clmax+1){
+    if(stage == clmax+1 && !retry){
       clnum++;
     }
     if(clnum){
@@ -677,12 +681,7 @@ function end(){
     clearInterval(timerId);
     clickok = false;
     result();
-    let sub = document.getElementById('submit');
-    sub.innerHTML = '次のステージへ';
     tyu = 1;
-    if(over){
-      sub.innerHTML = 'タイトルへ';
-    }
   }
   else if(!over && tyu){
     men++;
