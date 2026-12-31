@@ -19,27 +19,29 @@ let ini = 1;
 // ===== 難易度の調整値 =====
 const HP_START = 40;        // 開始時のHP
 const HP_MAX = 50;          // HPの上限
-const POINT_SAFE = 1;       // 正解1つの点数
+const POINT_SAFE = 2;       // 正解1つの点数
 const POINT_MISS = 3;       // 未選択1つの減点
 const POINT_WRONG = 4;      // 不正解1つの減点
-const SCORE_BASE = 10;      // 正解マスがこの数を超える盤面は、この数の分に換算して増減する
-const PERFECT_BONUS = 5;    // パーフェクトのボーナス
-const CLEAR_RATE = 0.5;     // 正解マスのうち、この割合以上(切り上げ)を選べたら次のステージへ進める
+const PERFECT_BONUS = 5;    // パーフェクトで回復するHP
+const FACE_BONUS = 10;      // 面が上がるときに回復するHP
 const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は作り直す
-const TIME_START = 1.4;     // 数字1方向あたりの秒数(1-1のとき)
-const TIME_DECAY = 0.93;    // 1ステージ進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
-const TIME_MIN = 0.4;       // 数字1方向あたりの秒数の下限
-const TIME_GIMMICK_OUT = 1.15; // 外枠だけに反転・ループが出るステージ(2-1以降のx-1)での秒数の倍率
-const TIME_GIMMICK_IN = 1.3;   // 内側にも反転・ジャンプが出るステージ(2-2以降のx-2)での秒数の倍率
-const TIME_CELL = 0.2;      // 選択できるマス1つあたりに足す秒数
+const STAGES = 3;           // 1つの面のステージ数
+// 基本の制限時間は同じ面の3ステージで共通。盤面の広さ(1辺×1辺)×1マスあたりの秒数で決める
+const TIME_START = 2.4;     // 1マスあたりの秒数(1面のとき)
+const TIME_DECAY = 0.93;    // 1面進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
+const TIME_MIN = 1.16;      // 1マスあたりの秒数の下限
+const TIME_UNIT = 5;        // 制限時間をこの秒数きざみに丸める
 let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
 let inner = false;          // 内側にも特殊マスを置くか
 total = HP_START;
 const STAGE_WIDE = 34;       // 盤面の1辺がこれ(30面)を超えたら、表示時間と選択枠の太さを30面と同じ割合に抑える
 let typed = '';             // タイトル画面で入力中の面(例 12-2)
 let record = true;          // 最高到達を記録するか(面を指定して始めたときは記録しない)
-let retry = false;          // 正解が足りず、同じステージをもう一度遊ぶか
-let limitSec = 0;           // 現在の盤面の制限時間(秒)
+let retry = false;          // 点数がマイナスで、同じステージをもう一度遊ぶか
+let limitSec = 0;           // 現在の盤面の基本の制限時間(秒)
+let carry = 0;              // 同じ面の前のステージから繰り越した秒数(もう一度挑戦では変わらない)
+let left = 0;               // 今のステージを終えたときの残り秒数
+let deadline = 0;           // 時間切れになる時刻
 
 let obj = [];
 for(i=0; i<stage+2; i++){
@@ -122,22 +124,14 @@ function checkVersion() {
   return false;
 }
 
-// 配列から1つをランダムに選ぶ
-function pickOne(list) {
-  return list[Math.floor(Math.random() * list.length)];
-}
-
 // このステージに出す特殊マスの種類を決める
-//   1面は吸収のみ     1-1:内側にも置く(数える量が少なくやさしい)  1-2:外枠だけ
-//   x-1(外枠だけ)   2-1:ループか反転  3-1以降:ループと反転
-//   x-2(内側にも置く) 2-2:反転かジャンプ  3-2以降:すべて
+//   x-1 吸収のみ(外枠と内側)
+//   x-2 吸収、ループ、反転(外枠だけ)
+//   x-3 すべて(外枠と内側)
 function chooseGimmicks() {
-  const face = clmax-3;
-  inner = face == 1 ? clsub <= 1 : clsub >= 2;
-  const kinds = clsub <= 1 ? ['l', 'h'] : ['h', 'j'];
-  if(face == 1) gims = [];
-  else if(face == 2) gims = [pickOne(kinds)];
-  else gims = clsub <= 1 ? kinds : ['h', 'j', 'l'];
+  inner = clsub != 2;
+  if(clsub == 1) gims = [];
+  else gims = clsub == 2 ? ['l', 'h'] : ['h', 'j', 'l'];
 }
 
 // 盤面の中身(num)を決める
@@ -225,21 +219,10 @@ function countSafe() {
   return cnt;
 }
 
-// 数字の量とステージの進み具合から制限時間(秒)を決める
-function calcLimit() {
-  let cells = 0, numbers = 0;
-  for(let y=1; y<=stage; y++){
-    for(let x=1; x<=stage; x++){
-      if(Number.isInteger(num[y][x])){
-        cells++;
-        if(num[y][x] > 0) numbers++;
-      }
-    }
-  }
-  const step = (clmax-4)*2 + (clsub-1); // 1-1を0とした通算ステージ番号
-  let perDir = Math.max(TIME_MIN, TIME_START * TIME_DECAY**step);
-  if(gims.length > 0) perDir *= inner ? TIME_GIMMICK_IN : TIME_GIMMICK_OUT;
-  return Math.round(numbers*4*perDir + cells*TIME_CELL);
+// 面ごとの基本の制限時間(秒)を決める
+function calcLimit(){
+  const perCell = Math.max(TIME_MIN, TIME_START * TIME_DECAY**(clmax-4)); // clmax-4は1面を0とした面の番号
+  return Math.round(stage*stage*perCell / TIME_UNIT) * TIME_UNIT;
 }
 
 // 盤面を決め、正解マスが少なすぎるときは作り直す(特殊マスは割合どおりのランダムで、出ない種類があってもよい)
@@ -335,9 +318,10 @@ function label() {
   })
   clickok = true;
   if(!unlimi){
-    const totalTime = limitSec * 1000;
+    const totalTime = (limitSec + carry) * 1000;
     const oldTime = Date.now();
-    document.querySelector('header').innerHTML = limitSec;
+    deadline = oldTime + totalTime;
+    document.querySelector('header').innerHTML = limitSec + carry;
     timerId = setInterval(() => {
       const currentTime = Date.now();
       const diff = currentTime - oldTime;
@@ -358,6 +342,7 @@ function label() {
         label = 0; // 表示を確実に0にする
         clickok = false;
         tyu = 1;
+        left = 0;
         // タイマー停止後の最終画面更新をここで行う
         document.querySelector('header').innerHTML = label;
         result();
@@ -415,11 +400,14 @@ function result(){
       }
     }
   }
-  // 正解マスが多い盤面でも増減が大きくなりすぎないように換算する
-  const raw = sei*POINT_SAFE - mis*POINT_MISS - hus*POINT_WRONG;
-  kon = Math.round(raw * SCORE_BASE / Math.max(SCORE_BASE, sei + mis)) - tb;
+  // 点数が0以上なら次へ進む。マイナスならその分だけHPが減り、同じステージをもう一度
+  kon = sei*POINT_SAFE - mis*POINT_MISS - hus*POINT_WRONG - tb;
+  retry = kon < 0;
+  const before = total;
+  if(retry) total += kon;
+  else if(clsub == STAGES) total += FACE_BONUS;
   if(sei >= 1 && mis == 0 && hus == 0){
-    kon += PERFECT_BONUS;
+    total += PERFECT_BONUS;
     let p = document.getElementById('per');
     p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
     p.style.color = '#00ff00';
@@ -432,18 +420,11 @@ function result(){
     s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + ' × ' + sei + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + ' × ' + mis + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + ' × ' + hus + '</h3> <h3>今回　　：　<span>' + kon + '</span></h3>';
   }
 
-  // 換算で上の内訳の合計と変わったときだけ、(上限)か(下限)を付ける
-  const plain = raw + (mis == 0 && hus == 0 && sei >= 1 ? PERFECT_BONUS : 0) - tb;
-  if(plain != kon){
-    const shown = kon + (plain > 0 ? '（上限）' : '（下限）');
-    s.lastElementChild.innerHTML = '今回　　：　' + (plain > 0 ? shown : '<span>' + shown + '</span>');
-  }
-
   let all = document.getElementById('all');
-  total = Math.min(HP_MAX, total + kon);
-  retry = sei < Math.ceil((sei + mis) * CLEAR_RATE);
+  total = Math.min(HP_MAX, total);
+  const heal = total > before ? '（+' + (total - before) + '）' : ''; // 回復したときだけ、その量を付ける
 
-  all.innerHTML = '<h3>残りHP　：　' + total + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
+  all.innerHTML = '<h3>残りHP　：　' + total + heal + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
 
   if(total <= 0){ 
     over = 1;
@@ -554,12 +535,15 @@ function setup() {
       clnum++;
     }
     if(clnum){
-      if(clsub == 2){
+      if(clsub == STAGES){
         clmax++;
         clsub = 1;
+        carry = 0; // 繰り越しは同じ面の中だけ
       }
-      else
+      else{
         clsub++;
+        carry = left;
+      }
       clnum = 0;
     }
     
@@ -641,7 +625,7 @@ function setup() {
   prepare();
   document.querySelector('header').id = 'none';
   if(unlimi) document.querySelector('header').innerHTML = "∞";
-  else document.querySelector('header').innerHTML = limitSec;
+  else document.querySelector('header').innerHTML = limitSec + carry;
 
   let m = document.getElementById('men');
   m.innerHTML = '<h3 style="text-align: center;">' + (clmax-3) + " - " + clsub + '</men>';//ステージ
@@ -680,6 +664,7 @@ function end(){
   if(!tyu && clickok){
     clearInterval(timerId);
     clickok = false;
+    left = unlimi ? 0 : Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     result();
     tyu = 1;
   }
@@ -702,7 +687,7 @@ function gsu(){
 
 // 「12-2」のような入力を面として読む。存在しない面や途中までの入力は null
 function readStart() {
-  const m = /^(\d+)-([12])$/.exec(typed);
+  const m = /^(\d+)-([1-3])$/.exec(typed);
   if(!m) return null;
   const face = Number(m[1]);
   return face >= 1 ? [face, Number(m[2])] : null;
