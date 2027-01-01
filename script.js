@@ -1,4 +1,5 @@
-const CURRENT_VERSION = "3.0.0";
+// 読み込まれたこのファイルの中身。内容が前回と変わったら「更新」とみなす(番号の書き換えは不要)
+const SOURCE = document.currentScript ? document.currentScript.textContent : '';
 const elem = document.documentElement;
 
 let wmap = [];
@@ -26,10 +27,10 @@ const PERFECT_BONUS = 5;    // パーフェクトで回復するHP
 const FACE_BONUS = 10;      // 面が上がるときに回復するHP
 const SAFE_MIN = 3;         // 正解マスがこの数より少ない盤面は作り直す
 const STAGES = 3;           // 1つの面のステージ数
-// 基本の制限時間は同じ面の3ステージで共通。盤面の広さ(1辺×1辺)×1マスあたりの秒数で決める
-const TIME_START = 2.4;     // 1マスあたりの秒数(1面のとき)
-const TIME_DECAY = 0.93;    // 1面進むごとに秒数へ掛ける値(小さいほど早く厳しくなる)
-const TIME_MIN = 1.16;      // 1マスあたりの秒数の下限
+// 基本の制限時間は同じ面の3ステージで共通。マス数×TIME_CELL + 数字の種類数×TIME_KIND + TIME_BASE で決める
+const TIME_CELL = 1.4;      // 1マスあたりの秒数
+const TIME_KIND = 15;       // 登場する数字1種類あたりの秒数
+const TIME_BASE = -5;       // 全体の調整(1面が60秒になるように)
 const TIME_UNIT = 5;        // 制限時間をこの秒数きざみに丸める
 let gims = [];              // 現在のステージに出る特殊マスの種類(h:反転 j:ジャンプ l:ループ)。吸収は常に出る
 let inner = false;          // 内側にも特殊マスを置くか
@@ -108,20 +109,20 @@ function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+// script.js が前に遊んだときから更新されていたら、最高到達を消す
 function checkVersion() {
-  const savedVersion = localStorage.getItem('game_version');
-  
-  if (savedVersion !== CURRENT_VERSION) {
-    // バージョンが異なる、または初回起動の場合
-    localStorage.clear(); 
-    localStorage.setItem('game_version', CURRENT_VERSION); 
-    
-    if (savedVersion !== null) {
-      location.reload();
-      return true; 
-    }
-  }
-  return false;
+  if(!SOURCE) return; // 中身を読めない開き方(ファイルを直接開いたときなど)では判定しない
+  let hash = 0;
+  for(const c of SOURCE) hash = (hash*31 + c.codePointAt(0)) | 0;
+  const version = SOURCE.length + ':' + hash;
+  if(localStorage.getItem('neumann_version') === version) return;
+  for(const key of ['highScore', 'highScore-sub', 'highScore-s', 'highScore-s-sub']) localStorage.removeItem(key);
+  localStorage.setItem('neumann_version', version);
+}
+
+// 盤面に登場する数字の種類数(2から「盤面の半分+1」まで。最大は2～9の8種類)
+function numberKinds() {
+  return Math.min(8, Math.floor(stage/2));
 }
 
 // このステージに出す特殊マスの種類を決める
@@ -187,7 +188,7 @@ function generate() {
       }
       else{
         // 数字は2から「盤面の半分+1」まで(最大9)を同じ確率で選ぶ
-        random = Math.floor(Math.random() * Math.min(8, Math.floor(stage/2)));
+        random = Math.floor(Math.random() * numberKinds());
         num[i+1][j+1] = random + 2;
       }
     }
@@ -221,8 +222,8 @@ function countSafe() {
 
 // 面ごとの基本の制限時間(秒)を決める
 function calcLimit(){
-  const perCell = Math.max(TIME_MIN, TIME_START * TIME_DECAY**(clmax-4)); // clmax-4は1面を0とした面の番号
-  return Math.round(stage*stage*perCell / TIME_UNIT) * TIME_UNIT;
+  const sec = stage*stage*TIME_CELL + numberKinds()*TIME_KIND + TIME_BASE;
+  return Math.round(sec / TIME_UNIT) * TIME_UNIT;
 }
 
 // 盤面を決め、正解マスが少なすぎるときは作り直す(特殊マスは割合どおりのランダムで、出ない種類があってもよい)
@@ -503,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function() {
       lastTouchEnd = now;
     }, { passive: false });
 
-    if (checkVersion()) return;
+    checkVersion();
     window.addEventListener('resize', () => {
       const cant = document.getElementById('cant');
       if(window.innerWidth <= 1.4*window.innerHeight){
@@ -559,7 +560,7 @@ function setup() {
       high = clmax - 3;
       high2 = clsub;
     }
-    all.innerHTML = '<h3>残りHP　：　' + total + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
+    all.innerHTML = '<h3>残りHP　：　' + total + (total >= HP_MAX ? '（上限）' : '') + '</h3> <h3>最高到達　：　' + high + " - " + high2 + '</h3>';
   }
   ini = 0;
 
