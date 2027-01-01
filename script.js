@@ -409,7 +409,7 @@ function result(){
   if(sei >= 1 && mis == 0 && hus == 0){
     total += PERFECT_BONUS;
     let p = document.getElementById('per');
-    p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
+    p.innerText = 'パーフェクト：HP+' + PERFECT_BONUS;
     p.style.color = '#00ff00';
   }
   let s = document.getElementById('scr');
@@ -523,7 +523,7 @@ function showPoints() {
   const s = document.getElementById('scr');
   s.innerHTML = '<h3 style="color: red;">正解　　：　+' + POINT_SAFE + '</h3> <h3 style="color: yellow;">未選択　：　-' + POINT_MISS + '</h3> <h3 style="color: royalblue;">不正解　：　-' + POINT_WRONG + '</h3> <h3>今回　　：　---</h3>';
   const p = document.getElementById('per');
-  p.innerText = 'パーフェクト　：　+' + PERFECT_BONUS;
+  p.innerText = 'パーフェクト：HP+' + PERFECT_BONUS;
   p.style.color = 'gray';
 }
 
